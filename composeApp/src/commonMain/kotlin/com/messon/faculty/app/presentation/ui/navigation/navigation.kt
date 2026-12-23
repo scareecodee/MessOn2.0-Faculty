@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import co.touchlab.kermit.Logger
 import com.messon.faculty.app.core.auth.GoogleAuth
 import com.messon.faculty.app.domain.provider.DeviceInfoProvider
 import com.messon.faculty.app.presentation.ui.screens.HomeScreen
@@ -52,18 +53,9 @@ fun AppNav(
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
 
     var hasNavigated by rememberSaveable{ mutableStateOf(false) }
-    val startDestination = when (authState) {
-        is AuthState.Success -> Screen.HomeScreen.route
-        AuthState.Unauthenticated -> Screen.CollegeListScreen.route
-        else -> Screen.CollegeListScreen.route
-    }
-
-
-    if (authState is AuthState.Idle || authState is AuthState.Loading) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
+// In AppNav
+    if (authState is AuthState.Idle) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(
                 color = MaterialTheme.colorScheme.primary,
                 strokeCap = StrokeCap.Round
@@ -72,12 +64,20 @@ fun AppNav(
         return
     }
 
+    val startDestination = remember {
+        Logger.withTag("Notification kumar").d { "NavHost startDestination remembered: ${when (authState) { is AuthState.Success -> "Home"; else -> "CollegeList" }}" }
+        when (authState) {
+            is AuthState.Success -> Screen.HomeScreen.route
+            else -> Screen.CollegeListScreen.route
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
         modifier = Modifier.fillMaxSize()
     ) {
-        
+
         composable(
             route = Screen.StudentScreen.route,
             enterTransition = enterLeft,
@@ -498,6 +498,6 @@ fun AppNav(
                 messListVM = messListVM
             )
         }
-        
+
     }
 }

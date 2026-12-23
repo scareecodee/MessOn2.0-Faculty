@@ -15,6 +15,8 @@ import io.ktor.client.request.setBody
 import io.ktor.http.HttpStatusCode
 import io.ktor.utils.io.errors.IOException
 import com.messon.faculty.app.utils.Result
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 
 private val baseUrl=""
 
@@ -26,6 +28,7 @@ class NotificationApiImpl(
         request: DeviceRegistrationRequest
     ): AppResult<DeviceRegistrationResponse> = executeApiCall {
         client.post("$baseUrl/v1/devices") {
+            contentType(ContentType.Application.Json)
             setBody(request)
         }.body()
     }
@@ -41,6 +44,7 @@ class NotificationApiImpl(
         request: DeviceUpdateRequest
     ): AppResult<DeviceRegistrationResponse> = executeApiCall {
         client.patch("$baseUrl/v1/devices/$deviceId") {
+            contentType(ContentType.Application.Json)
             setBody(request)
         }.body()
     }

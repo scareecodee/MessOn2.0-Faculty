@@ -9,7 +9,7 @@ expect class PushNotificationManager() {
     fun unregisterFromPushNotifications()
     fun observeNotifications(): Flow<NotificationPayload>
     fun observeTokenRefresh(): Flow<String>
-    suspend fun requestPermission(): PermissionStatus
+    fun notificationPermissionStatus(): PermissionStatus
     suspend fun getCurrentToken(): String?
     suspend fun awaitToken(timeoutMs: Long = 10_000): String?
 

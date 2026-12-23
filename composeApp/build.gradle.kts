@@ -15,6 +15,8 @@ plugins {
 
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+    alias(libs.plugins.google.services)
+
 }
 
 kotlin {
@@ -67,6 +69,7 @@ kotlin {
             implementation("androidx.security:security-crypto:1.1.0-alpha06")
             implementation(libs.firebase.messaging)
 
+
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
@@ -112,6 +115,11 @@ kotlin {
 
             implementation(libs.filekit.dialogs.compose)
             implementation("network.chaintech:kmp-date-time-picker:1.1.1")
+
+            // for runtime permissions
+            implementation("dev.icerock.moko:permissions:0.20.1")
+            implementation("dev.icerock.moko:permissions-compose:0.20.1")
+            implementation("dev.icerock.moko:permissions-notifications:0.20.1")
 
         }
         commonTest.dependencies {

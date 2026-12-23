@@ -18,8 +18,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.constraintlayout.compose.ConstraintLayout
 import androidx.constraintlayout.compose.Dimension
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.touchlab.kermit.Logger
 import com.messon.faculty.app.core.auth.GoogleAuth
 import com.messon.faculty.app.domain.dataModel.NotificationState
+import com.messon.faculty.app.domain.dataModel.PermissionStatus
 import com.messon.faculty.app.domain.provider.DeviceInfoProvider
 import com.messon.faculty.app.presentation.ui.uiState.AuthState
 import com.messon.faculty.app.presentation.viewmodel.AuthViewModel
@@ -29,11 +32,18 @@ import com.messon.faculty.composeapp.generated.resources.google
 import com.messon.faculty.composeapp.generated.resources.publicsansbold
 import com.messon.faculty.composeapp.generated.resources.publicsansmedium
 import com.messon.faculty.composeapp.generated.resources.publicsansregular
+import dev.icerock.moko.permissions.Permission
+import dev.icerock.moko.permissions.compose.BindEffect
+import dev.icerock.moko.permissions.compose.rememberPermissionsControllerFactory
+import dev.icerock.moko.permissions.notifications.REMOTE_NOTIFICATION
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.launch
 import multiplatform.network.cmptoast.ToastGravity
 import multiplatform.network.cmptoast.ToastPadding
 import multiplatform.network.cmptoast.showToast
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
+import kotlin.coroutines.cancellation.CancellationException
 
 @Composable
 fun SignInScreen(
@@ -215,47 +225,110 @@ fun SignInRoute(
     deviceInfoProvider: DeviceInfoProvider,
     onLoginSuccess: () -> Unit
 ) {
-    val scope = rememberCoroutineScope()
-    val state by viewModel.uiState.collectAsState()
-    val notificationState by notificationViewModel.uiState.collectAsState()
-    val isVisible = state is AuthState.Loading
+    val authState by viewModel.uiState.collectAsStateWithLifecycle()
+    val notificationUiState by notificationViewModel.uiState.collectAsStateWithLifecycle()
+    Logger.withTag("Notification kumar").d { "SignInRoute recompose: authState=$authState" }
 
-    SignInScreen(
-        onBtnClick = {
-            viewModel.onGoogleClick(googleAuth = googleAuth)
-        },
-        isCircularProgressVisible = isVisible
-    )
+    // moko-permissions controller — created once per composition
+    val permissionsControllerFactory = rememberPermissionsControllerFactory()
+    val permissionsController = remember(permissionsControllerFactory) {
+        permissionsControllerFactory.createPermissionsController()
+    }
 
-    LaunchedEffect(state) {
-        if (state is AuthState.Success) {
-            val user = (state as AuthState.Success).user
-            val deviceInfo = deviceInfoProvider.getDeviceInfo()
-            notificationViewModel.onLogin(deviceInfo)
-        }
-        if (state is AuthState.Error) {
-            showToast(
-                textSize = 14.sp,
-                message = (state as AuthState.Error).message,
-                backgroundColor = Color.DarkGray,
-                textColor = Color.White,
-                gravity = ToastGravity.Top,
-                padding = ToastPadding(12),
-            )
+    // Bind controller to lifecycle — required on Android for the permission launcher to work
+    BindEffect(permissionsController)
+
+    // Composition-scoped coroutine — survives LaunchedEffect restarts
+    val coroutineScope = rememberCoroutineScope()
+
+    // One-shot navigation latch
+    var hasNavigated by remember { mutableStateOf(false) }
+    val navigateOnce = {
+        if (!hasNavigated) {
+            hasNavigated = true
+            Logger.withTag("Notification kumar").d { "▶ navigateOnce → calling onLoginSuccess" }
+            onLoginSuccess()
         }
     }
 
-    LaunchedEffect(notificationState.notificationState) {
-        when (val ns = notificationState.notificationState) {
-            is NotificationState.Registered -> {
-                onLoginSuccess()
+    LaunchedEffect(notificationUiState.notificationState) {
+        Logger.withTag("Notification kumar").d { "▶ notificationState changed: ${notificationUiState.notificationState}" }
+        when (notificationUiState.notificationState) {
+            is NotificationState.Registered,
+            is NotificationState.PermissionDenied,
+            is NotificationState.Error -> navigateOnce()
+            else -> Unit
+        }
+    }
+
+    // Guard against re-triggering permission flow on recomposition / Success re-emission
+    var handledAuthSuccess by remember { mutableStateOf(false) }
+
+    SignInScreen(
+        onBtnClick = { viewModel.onGoogleClick(googleAuth) },
+        isCircularProgressVisible = authState is AuthState.Loading
+    )
+
+    // ---- AuthState.Success → request permission → register ----
+    LaunchedEffect(authState) {
+        when (val current = authState) {
+            is AuthState.Success -> {
+                Logger.withTag("Notification kumar").d { "▶ Success branch entered, handledAuthSuccess=$handledAuthSuccess" }
+                if (handledAuthSuccess) return@LaunchedEffect
+                handledAuthSuccess = true
+
+                val deviceInfo = deviceInfoProvider.getDeviceInfo()
+                Logger.withTag("Notification kumar").d { "▶ deviceInfo=$deviceInfo" }
+
+                val currentStatus = notificationViewModel.checkPermission()
+                Logger.withTag("Notification kumar").d { "▶ checkPermission=$currentStatus" }
+
+                if (currentStatus == PermissionStatus.GRANTED) {
+                    Logger.withTag("Notification kumar").d { "▶ already granted, calling registerDevice" }
+                    notificationViewModel.registerDevice(deviceInfo)
+                } else {
+                    Logger.withTag("Notification kumar").d { "▶ not granted, launching providePermission" }
+                    coroutineScope.launch {
+                        Logger.withTag("Notification kumar").d { "▶ coroutine started: calling providePermission" }
+                        val granted = try {
+                            permissionsController.providePermission(Permission.REMOTE_NOTIFICATION)
+                            true
+                        } catch (e: CancellationException) {
+                            Logger.withTag("Notification kumar").d { "▶ providePermission cancelled" }
+                            throw e
+                        } catch (e: Exception) {
+                            Logger.withTag("Notification kumar").e { "▶ providePermission failed: $e" }
+                            false
+                        }
+                        Logger.withTag("Notification kumar").d { "▶ providePermission returned: granted=$granted" }
+                        notificationViewModel.onPermissionResult(
+                            if (granted) PermissionStatus.GRANTED else PermissionStatus.DENIED,
+                            deviceInfo
+                        )
+                        Logger.withTag("Notification kumar").d { "▶ onPermissionResult called" }
+                    }
+                }
             }
-            is NotificationState.PermissionDenied -> {
-                onLoginSuccess()
+            is AuthState.Error -> {
+                showToast(
+                    textSize = 14.sp,
+                    message = current.message,
+                    backgroundColor = Color.DarkGray,
+                    textColor = Color.White,
+                    gravity = ToastGravity.Top,
+                    padding = ToastPadding(12),
+                )
             }
-            is NotificationState.Error -> {
-                onLoginSuccess()
-            }
+            else -> Unit
+        }
+    }
+
+    // ---- NotificationState → navigate once ----
+    LaunchedEffect(notificationUiState.notificationState) {
+        when (notificationUiState.notificationState) {
+            is NotificationState.Registered,
+            is NotificationState.PermissionDenied,
+            is NotificationState.Error -> navigateOnce()
             else -> Unit
         }
     }

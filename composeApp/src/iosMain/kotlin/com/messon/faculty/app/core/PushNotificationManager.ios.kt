@@ -4,6 +4,7 @@ import com.messon.faculty.app.domain.dataModel.PermissionStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import platform.UserNotifications.UNUserNotificationCenter
 import kotlin.time.Duration.Companion.milliseconds
 
 actual class PushNotificationManager {
@@ -23,8 +24,11 @@ actual class PushNotificationManager {
         return IosPushBridge.tokenRefreshFlow
     }
 
-    actual suspend fun requestPermission(): PermissionStatus {
-        return IosPushBridge.requestPermission()
+    // iosMain
+    actual fun notificationPermissionStatus(): PermissionStatus {
+        val settings = UNUserNotificationCenter.currentNotificationCenter()
+            .getNotificationSettingsWithCompletionHandler { /* async */ }
+        return PermissionStatus.DENIED
     }
 
     actual suspend fun getCurrentToken(): String? {

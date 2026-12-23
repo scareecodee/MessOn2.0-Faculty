@@ -2,6 +2,7 @@ package com.messon.faculty.app.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.touchlab.kermit.Logger
 import com.messon.faculty.app.core.auth.AuthSecureStorage
 import com.messon.faculty.app.core.auth.GoogleAuth
 import com.messon.faculty.app.domain.dataModel.LoginRequest
@@ -12,12 +13,15 @@ import com.messon.faculty.app.presentation.ui.uiState.AuthState
 import com.messon.faculty.app.utils.UserRole
 import com.messon.faculty.app.utils.onError
 import com.messon.faculty.app.utils.onSuccess
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+
 
 class AuthViewModel(
     private val secureStorage: AuthSecureStorage,
@@ -25,6 +29,7 @@ class AuthViewModel(
     private val dispatcher: CoroutineDispatcher,
     private val collegeRepository: CollegeRepository
 ) : ViewModel() {
+    val Log = Logger.withTag("CMP_LOG")
 
     private val _uiState = MutableStateFlow<AuthState>(AuthState.Idle)
     val uiState: StateFlow<AuthState> = _uiState.asStateFlow()
@@ -48,27 +53,50 @@ class AuthViewModel(
     }
 
     fun onGoogleClick(googleAuth: GoogleAuth) {
+        Log.d(tag = "Notification kumar", message={"onGoogleClick start"})
+
         _uiState.value = AuthState.Loading
 
-        viewModelScope.launch(dispatcher) {
-            googleAuth.getGoogleToken()
-                .onSuccess { token ->
-                    authRepository.login(loginRequest = LoginRequest(
-                        idToken = token,
-                        role = UserRole.COLLEGE_ADMIN.value,
-                        collegeId = collegeRepository.selectedCollege.value?.collegeId ?:""
-                    ))
-                        .onSuccess { loginResponse ->
-                            secureStorage.saveLogin(response = loginResponse)
-                            _uiState.value = AuthState.Success(loginResponse.user)
-                        }
-                        .onError {
-                            _uiState.value = AuthState.Error(it.toString())
-                        }
-                }
-                .onError {
-                    _uiState.value = AuthState.Error(it.toString())
-                }
+        // Keep this on Main — Credential Manager requires Main thread.
+        viewModelScope.launch {
+            try {
+                Log.d(tag ="Notification kumar", message = {"calling getGoogleToken()"})
+                val tokenResult = googleAuth.getGoogleToken()
+                Log.d(tag ="Notification kumar", message = { "getGoogleToken returned: $tokenResult"})
+
+                tokenResult
+                    .onSuccess { token ->
+                        Log.d(tag = "Notification kumar", message = {"Got idToken, calling backend login"})
+                        authRepository.login(
+                            loginRequest = LoginRequest(
+                                idToken = token,
+                                role = UserRole.COLLEGE_ADMIN.value,
+                                collegeId = collegeRepository.selectedCollege.value?.collegeId ?: ""
+                            )
+                        )
+                            .onSuccess { loginResponse ->
+                                Log.d(tag ="Notification kumar", message={"backend login success"})
+                                secureStorage.saveLogin(response = loginResponse)
+                                _uiState.value = AuthState.Success(loginResponse.user)
+                                Log.d(tag ="Notification kumar", message = {"emitting AuthState.Success"} )
+                            }
+                            .onError { error ->
+                                Log.d(tag ="Notification kumar", message = {"backend login error: $error"})
+                                _uiState.value = AuthState.Error(error.toString())
+                            }
+                    }
+                    .onError { error ->
+                        Log.d(tag ="Notification kumar", message = {"getGoogleToken error: $error"})
+                        _uiState.value = AuthState.Error(error.toString())
+                    }
+
+            } catch (e: CancellationException) {
+                Log.d(tag ="Notification kumar", message = { "onGoogleClick cancelled: ${e.message}"})
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag ="Notification kumar", message = {"onGoogleClick failed $e"})
+                _uiState.value = AuthState.Error(e.message ?: "Unknown error")
+            }
         }
     }
 
