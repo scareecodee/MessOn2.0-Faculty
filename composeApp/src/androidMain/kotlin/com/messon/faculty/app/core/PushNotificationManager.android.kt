@@ -65,7 +65,7 @@ actual class PushNotificationManager actual constructor() {
 
     actual suspend fun awaitToken(timeoutMs: Long): String? {
         tokenStorage.getToken()?.let {
-            println("▶ awaitToken: cached token found: ${it.take(20)}...")
+            println("▶ awaitToken: cached token found: $it")
             return it
         }
 
