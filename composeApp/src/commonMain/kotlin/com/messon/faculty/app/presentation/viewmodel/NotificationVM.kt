@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import com.messon.faculty.app.core.AppError
 import com.messon.faculty.app.core.PushNotificationManager
+import com.messon.faculty.app.core.auth.AuthSecureStorage
 import com.messon.faculty.app.domain.dataModel.DeviceInfo
 import com.messon.faculty.app.domain.dataModel.NotificationState
 import com.messon.faculty.app.domain.dataModel.PermissionStatus
@@ -29,7 +30,8 @@ class NotificationViewModel(
     private val unregisterDeviceUseCase: UnregisterDeviceUseCase,
     private val deviceRepository: DeviceRepository,
     private val pushNotificationManager: PushNotificationManager,
-) : ViewModel() {
+    private val secureStorage: AuthSecureStorage,
+    ) : ViewModel() {
     val Log = Logger.withTag("CMP_LOG")
     private val _uiState = MutableStateFlow(NotificationUiState())
     val uiState: StateFlow<NotificationUiState> = _uiState.asStateFlow()
@@ -56,7 +58,8 @@ class NotificationViewModel(
                 val state = _uiState.value.notificationState
                 if (state is NotificationState.Registered) {
                     currentDeviceId?.let { deviceId ->
-                        deviceRepository.updateDeviceToken(deviceId, newToken).onSuccess {
+                        val jwtToken = secureStorage.getAccessToken()
+                        deviceRepository.updateDeviceToken(jwtToken=jwtToken,deviceId, newToken).onSuccess {
                             _uiState.update { it.copy(notificationState = NotificationState.Registered(newToken)) }
                         }
                     }
@@ -68,7 +71,9 @@ class NotificationViewModel(
     fun onLogout(deviceId: String) {
         _uiState.update { it.copy(notificationState = NotificationState.Unregistering) }
         viewModelScope.launch(Dispatchers.IO) {
-            unregisterDeviceUseCase(deviceId)
+            unregisterDeviceUseCase(
+                deviceId = deviceId
+            )
                 .onSuccess {
                     _uiState.update { it.copy(notificationState = NotificationState.Unregistered) }
                     pushNotificationManager.unregisterFromPushNotifications()

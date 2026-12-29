@@ -1,6 +1,7 @@
 package com.messon.faculty.app.di
 
 
+import com.messon.faculty.app.core.auth.AuthSecureStorage
 import com.messon.faculty.app.data.remote.network.AdminApi
 import com.messon.faculty.app.data.remote.network.Auth
 import com.messon.faculty.app.data.remote.network.CollegeApi
@@ -181,10 +182,28 @@ val sharedModule = module {
 
     single<DeviceRepository> { DeviceRepositoryImpl(get()) }
 
-    factory { RegisterDeviceUseCase(get(), get()) }
-    factory { UnregisterDeviceUseCase(get()) }
+    factory {
+        RegisterDeviceUseCase(
+            deviceRepository = get(),
+            pushTokenProvider = get(),
+            jwtTokenProvider = { get<AuthSecureStorage>().getAccessToken() }
+        )
+    }
 
-    viewModel { NotificationViewModel(get(), get(), get(), get()) }
+    factory {
+        UnregisterDeviceUseCase(
+            deviceRepository = get(),
+            jwtTokenProvider = { get<AuthSecureStorage>().getAccessToken() }
+        )
+    }
+
+    viewModel { NotificationViewModel(
+        get(),
+        get(),
+        get(),
+        get(),
+        secureStorage = get()
+    ) }
 
 }
 

@@ -10,11 +10,18 @@ import com.messon.faculty.app.utils.Result
 
 class RegisterDeviceUseCase(
     private val deviceRepository: DeviceRepository,
-    private val tokenProvider: PushTokenProvider
+    private val pushTokenProvider: PushTokenProvider,
+    private val jwtTokenProvider: suspend () -> String?,
 ) {
     suspend operator fun invoke(deviceInfo: DeviceInfo): AppResult<DeviceRegistrationResponse> {
-        val token = tokenProvider.getToken()
+        val fcmToken = pushTokenProvider.getToken()
             ?: return Result.Error(AppError.Unknown("Failed to obtain push token"))
-        return deviceRepository.registerDevice(token, deviceInfo)
+        val jwt = jwtTokenProvider()
+            ?: return Result.Error(AppError.Auth("No access token — user not signed in", null))
+        return deviceRepository.registerDevice(
+            jwtToken = jwt,
+            fcmToken = fcmToken,
+            deviceInfo = deviceInfo
+        )
     }
 }

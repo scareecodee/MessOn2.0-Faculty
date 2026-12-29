@@ -15,31 +15,32 @@ class DeviceRepositoryImpl(
     val Log = Logger.withTag("CMP_LOG")
 
     override suspend fun registerDevice(
-        token: String,
+        jwtToken: String?,
+        fcmToken: String,
         deviceInfo: DeviceInfo
     ): AppResult<DeviceRegistrationResponse> {
         val request = DeviceRegistrationRequest(
-            token = token,
-            platform = deviceInfo.platform.name,
+            token = fcmToken,
+            platform = deviceInfo.platform.name.lowercase(),
             deviceId = deviceInfo.deviceId,
             appVersion = deviceInfo.appVersion,
             osVersion = deviceInfo.osVersion,
             locale = deviceInfo.locale
         )
-
-        Log.d(tag ="Notification kumar", message = { token })
-        return notificationApi.registerDevice(request)
+        Log.d(tag ="Notification kumar", message = {fcmToken})
+        return notificationApi.registerDevice(jwtToken= jwtToken,request)
     }
 
-    override suspend fun unregisterDevice(deviceId: String): AppResult<Unit> {
-        return notificationApi.unregisterDevice(deviceId)
+    override suspend fun unregisterDevice(jwtToken: String?,deviceId: String): AppResult<Unit> {
+        return notificationApi.unregisterDevice(jwtToken= jwtToken,deviceId)
     }
 
     override suspend fun updateDeviceToken(
+        jwtToken: String?,
         deviceId: String,
-        newToken: String
+        newFcmToken: String
     ): AppResult<DeviceRegistrationResponse> {
-        val request = DeviceUpdateRequest(token = newToken)
-        return notificationApi.updateDevice(deviceId, request)
+        val request = DeviceUpdateRequest(token = newFcmToken)
+        return notificationApi.updateDevice(jwtToken = jwtToken,deviceId, request)
     }
 }

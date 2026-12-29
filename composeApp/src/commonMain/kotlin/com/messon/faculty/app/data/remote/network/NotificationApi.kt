@@ -6,7 +6,7 @@ import com.messon.faculty.app.data.remote.dto.DeviceUpdateRequest
 import com.messon.faculty.app.utils.AppResult
 
 interface NotificationApi {
-    suspend fun registerDevice(request: DeviceRegistrationRequest): AppResult<DeviceRegistrationResponse>
-    suspend fun unregisterDevice(deviceId: String): AppResult<Unit>
-    suspend fun updateDevice(deviceId: String, request: DeviceUpdateRequest): AppResult<DeviceRegistrationResponse>
+    suspend fun registerDevice(jwtToken: String?, request: DeviceRegistrationRequest): AppResult<DeviceRegistrationResponse>
+    suspend fun unregisterDevice(jwtToken: String?,deviceId: String): AppResult<Unit>
+    suspend fun updateDevice(jwtToken: String?,deviceId: String, request: DeviceUpdateRequest): AppResult<DeviceRegistrationResponse>
 }
